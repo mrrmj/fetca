@@ -1,20 +1,7 @@
-// api/history.js – Returns latest 500 unique history entries (newest first)
+// api/history.js
 const API_URL = "https://draw.ar-lottery01.com/WinGo/WinGo_1M/GetHistoryIssuePage.json";
 
-async function fetchRawData() {
-  const url = `${API_URL}?ts=${Date.now()}`;
-  const res = await fetch(url, {
-    headers: {
-      "User-Agent": "Mozilla/5.0 (Linux; Android 10)",
-      "Referer": "https://hgnice.biz"
-    }
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
-}
-
 export default async function handler(req, res) {
-  // CORS headers
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Content-Type", "application/json");
 
@@ -23,33 +10,34 @@ export default async function handler(req, res) {
   }
 
   try {
-    const raw = await fetchRawData();
-    
-    // Extract list – your sample shows { data: { list: [...] } }
-    const items = raw?.data?.list;
-    if (!Array.isArray(items)) {
-      return res.status(500).json({ error: "Invalid API response format" });
-    }
+    const url = `${API_URL}?ts=${Date.now()}`;
+    const response = await fetch(url, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Linux; Android 10)",
+        "Referer": "https://hgnice.biz"
+      }
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const raw = await response.json();
 
-    // Parse and deduplicate by issueNumber (keep newest when duplicate appears)
-    const uniqueMap = new Map();
+    const items = raw?.data?.list;
+    if (!Array.isArray(items)) throw new Error("Invalid API response");
+
+    const unique = new Map();
     for (const item of items) {
-      const issueNumber = item.issueNumber;
-      if (!uniqueMap.has(issueNumber)) {
-        uniqueMap.set(issueNumber, {
-          issueNumber: issueNumber,
-          number: parseInt(item.number, 10),
+      const issue = item.issueNumber;
+      if (!unique.has(issue)) {
+        unique.set(issue, {
+          issueNumber: issue,
+          number: Number(item.number),
           colour: item.color,
           premium: item.premium
         });
       }
     }
 
-    // Convert to array and sort descending by issueNumber (numeric)
-    let history = Array.from(uniqueMap.values());
+    let history = Array.from(unique.values());
     history.sort((a, b) => parseInt(b.issueNumber) - parseInt(a.issueNumber));
-
-    // Keep only latest 500
     const latest500 = history.slice(0, 500);
 
     res.status(200).json({
@@ -57,7 +45,7 @@ export default async function handler(req, res) {
       data: latest500
     });
   } catch (err) {
-    console.error("History API error:", err);
-    res.status(500).json({ error: err.message || "Internal server error" });
+    console.error(err);
+    res.status(500).json({ error: err.message });
   }
 }
